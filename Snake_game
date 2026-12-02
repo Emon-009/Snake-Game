@@ -1,0 +1,180 @@
+#include <GL/glut.h>
+#include <cmath>
+#include <cstdlib>
+#include <ctime>
+#include <string>
+using namespace std;
+
+const int WIDTH = 600, HEIGHT = 600, CELL = 20, MAX_SNAKE = 900;
+
+int snakeX[MAX_SNAKE], snakeY[MAX_SNAKE];
+int length = 3, foodX, foodY, dx = CELL, dy = 0, score = 0;
+bool gameOver = false;
+
+void drawText(float x, float y, const string& s) {
+    glRasterPos2f(x, y);
+    for (char c : s) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
+}
+
+void spawnFood() {
+    bool occupied;
+    do {
+        foodX = (rand() % (WIDTH / CELL)) * CELL;
+        foodY = (rand() % (HEIGHT / CELL)) * CELL;
+        occupied = false;
+        for (int i = 0; i < length; ++i)
+            if (snakeX[i] == foodX && snakeY[i] == foodY) occupied = true;
+    } while (occupied);
+}
+
+void resetGame() {
+    length = 3;
+    score = 0;
+    dx = CELL; dy = 0;
+    gameOver = false;
+    for (int i = 0; i < length; ++i) {
+        snakeX[i] = 200 - i * CELL;
+        snakeY[i] = 200;
+    }
+    spawnFood();
+}
+
+void drawCell(int x, int y, float r, float g, float b) {
+    glColor3f(r, g, b);
+    glBegin(GL_QUADS);
+    glVertex2i(x + 1, y + 1);
+    glVertex2i(x + CELL - 1, y + 1);
+    glVertex2i(x + CELL - 1, y + CELL - 1);
+    glVertex2i(x + 1, y + CELL - 1);
+    glEnd();
+}
+
+void display() {
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    glColor3f(0.07f, 0.10f, 0.14f);
+    glBegin(GL_QUADS);
+    glVertex2i(0, 0); glVertex2i(WIDTH, 0);
+    glVertex2i(WIDTH, HEIGHT); glVertex2i(0, HEIGHT);
+    glEnd();
+
+    // Background grid
+    glColor3f(0.13f, 0.17f, 0.21f);
+    glBegin(GL_LINES);
+    for (int i = 0; i <= WIDTH; i += CELL) {
+        glVertex2i(i, 0); glVertex2i(i, HEIGHT);
+    }
+    for (int i = 0; i <= HEIGHT; i += CELL) {
+        glVertex2i(0, i); glVertex2i(WIDTH, i);
+    }
+    glEnd();
+
+    // Food
+    glColor3f(1.0f, 0.15f, 0.15f);
+    glBegin(GL_TRIANGLE_FAN);
+    glVertex2f(foodX + CELL / 2.0f, foodY + CELL / 2.0f);
+    for (int a = 0; a <= 360; a += 15) {
+        float rad = a * 3.14159265f / 180.0f;
+        glVertex2f(foodX + CELL / 2.0f + 8 * cos(rad),
+                   foodY + CELL / 2.0f + 8 * sin(rad));
+    }
+    glEnd();
+
+    // Snake
+    for (int i = 0; i < length; ++i) {
+        if (i == 0) drawCell(snakeX[i], snakeY[i], 0.25f, 1.0f, 0.35f);
+        else       drawCell(snakeX[i], snakeY[i], 0.0f, 0.68f, 0.22f);
+    }
+
+    glColor3f(1, 1, 1);
+    drawText(12, HEIGHT - 25, "Score: " + to_string(score));
+
+    if (gameOver) {
+        glColor3f(1.0f, 0.25f, 0.25f);
+        drawText(235, 335, "GAME OVER");
+        glColor3f(1, 1, 1);
+        drawText(215, 300, "Final score: " + to_string(score));
+        drawText(185, 265, "Press R to restart");
+    }
+
+    glutSwapBuffers();
+}
+
+void update(int) {
+    if (!gameOver) {
+        const int newX = snakeX[0] + dx;
+        const int newY = snakeY[0] + dy;
+        const bool eating = (newX == foodX && newY == foodY);
+
+        if (newX < 0 || newX >= WIDTH || newY < 0 || newY >= HEIGHT) {
+            gameOver = true;
+        } else {
+            // The tail moves away on a normal move, so exclude it from collision.
+            int checkCount = eating ? length : length - 1;
+            for (int i = 0; i < checkCount; ++i) {
+                if (newX == snakeX[i] && newY == snakeY[i]) {
+                    gameOver = true;
+                    break;
+                }
+            }
+        }
+
+        if (!gameOver) {
+            if (eating && length < MAX_SNAKE - 1) ++length;
+            for (int i = length - 1; i > 0; --i) {
+                snakeX[i] = snakeX[i - 1];
+                snakeY[i] = snakeY[i - 1];
+            }
+            snakeX[0] = newX;
+            snakeY[0] = newY;
+
+            if (eating) {
+                score += 10;
+                spawnFood();
+            }
+        }
+    }
+
+    glutPostRedisplay();
+    glutTimerFunc(120, update, 0);
+}
+
+void specialKeys(int key, int, int) {
+    if (key == GLUT_KEY_UP && dy == 0)       { dx = 0; dy = CELL; }
+    else if (key == GLUT_KEY_DOWN && dy == 0){ dx = 0; dy = -CELL; }
+    else if (key == GLUT_KEY_LEFT && dx == 0){ dx = -CELL; dy = 0; }
+    else if (key == GLUT_KEY_RIGHT && dx == 0){ dx = CELL; dy = 0; }
+}
+
+void normalKeys(unsigned char key, int, int) {
+    if ((key == 'r' || key == 'R') && gameOver) resetGame();
+    if (key == 27) exit(0);
+    glutPostRedisplay();
+}
+
+void init() {
+    glClearColor(0, 0, 0, 1);
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    gluOrtho2D(0, WIDTH, 0, HEIGHT);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+}
+
+int main(int argc, char** argv) {
+    srand(static_cast<unsigned int>(time(nullptr)));
+    glutInit(&argc, argv);
+    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB);
+    glutInitWindowSize(WIDTH, HEIGHT);
+    glutInitWindowPosition(200, 100);
+    glutCreateWindow("OpenGL GLUT Snake Game");
+
+    init();
+    resetGame();
+    glutDisplayFunc(display);
+    glutSpecialFunc(specialKeys);
+    glutKeyboardFunc(normalKeys);
+    glutTimerFunc(120, update, 0);
+    glutMainLoop();
+    return 0;
+}
